@@ -1,0 +1,43 @@
+
+export const notesData = [
+  {
+    id: 1,
+    title: "Engineering Mathematics",
+    subject: "Mathematics",
+    pages: 24,
+    size: "2.4 MB",
+    questions: 35,
+    date: "2026-12-10",
+    status: "Processed",
+  },
+  {
+    id: 2,
+    title: "Engineering Physics",
+    subject: "Physics",
+    pages: 18,
+    size: "1.8 MB",
+    questions: 25,
+    date: "2026-12-09",
+    status: "Processed",
+  },
+  {
+    id: 3,
+    title: "C++ Programming",
+    subject: "Computer Science",
+    pages: 32,
+    size: "3.2 MB",
+    questions: 45,
+    date: "2026-12-08",
+    status: "Processed",
+  },
+  {
+    id: 4,
+    title: "Engineering Mechanics",
+    subject: "Mechanical Engineering",
+    pages: 21,
+    size: "2.1 MB",
+    questions: 30,
+    date: "2026-12-07",
+    status: "Processed",
+  },
+];
