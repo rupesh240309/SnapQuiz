@@ -11,23 +11,15 @@ import {
 } from "lucide-react";
 
 export default function QuizResult({
-  quiz,
-  answers,
+  result,
   onRetry,
   basePath,
 }) {
-  const total = quiz.questions.length;
 
-  const correct = quiz.questions.filter(
-    (question) =>
-      answers[question.id] === question.correctAnswer
-  ).length;
-
-  const incorrect = total - correct;
-
-  const percentage = Math.round(
-    (correct / total) * 100
-  );
+  const total = result.total_questions;
+  const correct = result.correct_answers;
+  const incorrect = result.incorrect_answers;
+  const percentage = result.score;
 
   return (
     <section className="max-w-4xl mx-auto space-y-8">
@@ -49,27 +41,80 @@ export default function QuizResult({
         <h1 className="mt-6 text-3xl
         font-heading font-bold">
 
-          Quiz Completed
+          Quiz Completed!
 
         </h1>
 
         <p className="mt-3 text-muted">
-          {quiz.title}
+          {result.title}
         </p>
 
-        <div className="mt-8 text-6xl
-        font-heading font-bold text-primary">
+        {/* Circular Score Indicator */}
 
-          {percentage}%
+        <div className="relative mx-auto mt-8
+        w-44 h-44">
+
+          <svg
+            viewBox="0 0 120 120"
+            className="w-full h-full -rotate-90"
+            aria-hidden="true"
+          >
+
+            <circle
+              cx="60"
+              cy="60"
+              r="52"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="8"
+              className="text-border"
+            />
+
+            <circle
+              cx="60"
+              cy="60"
+              r="52"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeDasharray={2 * Math.PI * 52}
+              strokeDashoffset={
+                2 * Math.PI * 52 *
+                (1 - percentage / 100)
+              }
+              className="text-primary"
+            />
+
+          </svg>
+
+          <div className="absolute inset-0 flex
+          flex-col items-center justify-center">
+
+            <span className="text-4xl
+            font-heading font-bold text-primary">
+
+              {percentage}%
+
+            </span>
+
+            <span className="text-xs text-muted mt-2">
+              Your Score
+            </span>
+
+          </div>
 
         </div>
 
-        <p className="mt-3 text-muted">
+        <p className="mt-5 text-muted">
+
           You answered {correct} out of {total} correctly.
+
         </p>
 
-        <div className="mt-8 grid
-        grid-cols-3 gap-3">
+        {/* Statistics */}
+
+        <div className="mt-8 grid grid-cols-3 gap-3">
 
           {[
             ["Questions", total, "text-foreground"],
@@ -99,6 +144,8 @@ export default function QuizResult({
           ))}
 
         </div>
+
+        {/* Action Buttons */}
 
         <div className="mt-8 flex flex-wrap
         justify-center gap-4">
@@ -133,23 +180,37 @@ export default function QuizResult({
 
       </div>
 
+
       {/* Answer Review */}
 
-      <h2 className="text-2xl font-heading font-bold">
-        Answer Review
-      </h2>
+      <div>
 
-      {quiz.questions.map((question, index) => {
-        const isCorrect =
-          answers[question.id] === question.correctAnswer;
+        <h2 className="text-2xl font-heading font-bold">
+          Answer Review
+        </h2>
+
+        <p className="mt-2 text-sm text-muted">
+
+          Review your answers and understand
+          the correct concepts.
+
+        </p>
+
+      </div>
+
+      {result.results.map((question, index) => {
+
+        const isCorrect = question.is_correct;
 
         return (
 
           <article
-            key={question.id}
+            key={question.question_id}
             className="rounded-2xl border
-            border-border bg-surface p-6 space-y-4"
+            border-border bg-surface p-6 space-y-5"
           >
+
+            {/* Question Heading */}
 
             <div className="flex items-start gap-3">
 
@@ -177,21 +238,94 @@ export default function QuizResult({
 
             </div>
 
+
+            {/* All Answer Options */}
+
+            <div className="space-y-3">
+
+              {question.options.map((option, i) => {
+
+                const correctOption =
+                  i === question.correct_option;
+
+                const selectedOption =
+                  i === question.selected_option;
+
+                return (
+
+                  <div
+                    key={i}
+                    className={`flex items-center
+                    gap-3 rounded-xl border p-4
+                    ${
+                      correctOption
+                        ? "border-primary/40 bg-primary/10"
+                        : selectedOption
+                        ? "border-red-500/40 bg-red-500/10"
+                        : "border-border bg-background"
+                    }`}
+                  >
+
+                    <span className="font-semibold">
+
+                      {String.fromCharCode(65 + i)}.
+
+                    </span>
+
+                    <span className="flex-1">
+                      {option}
+                    </span>
+
+                    {correctOption && (
+
+                      <CheckCircle2
+                        size={20}
+                        className="text-primary shrink-0"
+                      />
+
+                    )}
+
+                    {selectedOption &&
+                      !correctOption && (
+
+                        <XCircle
+                          size={20}
+                          className="text-red-400 shrink-0"
+                        />
+
+                    )}
+
+                  </div>
+
+                );
+
+              })}
+
+            </div>
+
+
+            {/* Selected Answer */}
+
             <p className={
-              isCorrect ? "text-primary" : "text-red-400"
+              isCorrect
+                ? "text-primary"
+                : "text-red-400"
             }>
 
               Your answer:{" "}
-              {question.options[answers[question.id]]}
+              {question.options[question.selected_option]}
 
             </p>
 
             <p className="text-primary">
 
               Correct answer:{" "}
-              {question.options[question.correctAnswer]}
+              {question.options[question.correct_option]}
 
             </p>
+
+
+            {/* Explanation */}
 
             <div className="rounded-xl
             bg-background p-4">
@@ -203,35 +337,60 @@ export default function QuizResult({
               <p className="mt-2 text-sm
               text-muted leading-relaxed">
 
-                {question.explanation}
+                {question.explanation ||
+                  "No explanation available."}
 
               </p>
 
             </div>
 
-            <div className="flex items-start
-            gap-2 text-xs text-muted">
 
-              <BookOpen
-                size={16}
-                className="shrink-0"
-              />
+            {/* Original Source */}
 
-              {question.source
-                ? question.source
-                : "Demo question — no PDF source attached."}
+            <div className="rounded-xl border
+            border-border bg-background p-4">
+
+              <div className="flex items-center
+              gap-2 text-primary">
+
+                <BookOpen size={18} />
+
+                <p className="text-sm font-semibold">
+                  Source from your notes
+                </p>
+
+              </div>
+
+              <p className="mt-3 text-sm text-muted
+              leading-relaxed break-words">
+
+                {question.source_quote ||
+                  "No source available."}
+
+              </p>
 
             </div>
 
           </article>
 
         );
+
       })}
 
-      <p className="text-xs text-muted text-center">
-        Results are temporary and are not saved
-        to the database yet.
-      </p>
+
+      {/* Database Status */}
+
+      <div className="flex items-center
+      justify-center gap-2 text-xs text-muted">
+
+        <CheckCircle2
+          size={16}
+          className="text-primary"
+        />
+
+        Quiz attempt saved successfully.
+
+      </div>
 
     </section>
   );

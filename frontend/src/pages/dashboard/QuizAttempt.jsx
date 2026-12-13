@@ -1,5 +1,5 @@
-
-import { useState } from "react";
+import QuizResult from "../../components/dashboard/QuizResult";
+import { useState, useEffect } from "react";
 
 import {
   Link,
@@ -12,57 +12,197 @@ import {
   ArrowRight,
   CheckCircle2,
   BrainCircuit,
+  LoaderCircle,
+  AlertCircle,
 } from "lucide-react";
 
 import { motion } from "motion/react";
 
-import { quizData } from "../../data/quizData";
-import QuizResult from "../../components/dashboard/QuizResult";
+import {
+  getQuizDetails,
+  submitQuiz,
+} from "../../services/quizService";
+
+
 
 export default function QuizAttempt() {
+
   const { quizId } = useParams();
   const { pathname } = useLocation();
 
-  const basePath = pathname.startsWith(
+  const [quiz, setQuiz] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const isPreview = pathname.startsWith(
     "/dashboard-preview"
-  )
+  );
+
+  const basePath = isPreview
     ? "/dashboard-preview"
     : "/dashboard";
 
-  const quiz = quizData.find(
-    (item) => item.id === quizId
-  );
 
-  if (!quiz) {
+  // Retrieve quiz from backend
+
+  useEffect(() => {
+
+    let active = true;
+
+    async function loadQuiz() {
+
+      setLoading(true);
+      setError("");
+      setQuiz(null);
+
+      try {
+
+        if (isPreview) {
+          throw new Error(
+            "Sign in to attempt a quiz."
+          );
+        }
+
+        const response = await getQuizDetails(quizId);
+
+        if (!response.quiz) {
+          throw new Error("Quiz not found");
+        }
+
+        if (
+          !Array.isArray(response.questions) ||
+          response.questions.length === 0
+        ) {
+          throw new Error(
+            "This quiz contains no questions."
+          );
+        }
+
+        if (active) {
+
+          setQuiz({
+            ...response.quiz,
+            questions: response.questions,
+          });
+
+        }
+
+      } catch (err) {
+
+        if (active) {
+
+          const detail = err.response?.data?.detail;
+
+          setError(
+            typeof detail === "string"
+              ? detail
+              : err.message || "Unable to load quiz"
+          );
+
+        }
+
+      } finally {
+
+        if (active) {
+          setLoading(false);
+        }
+
+      }
+
+    }
+
+    loadQuiz();
+
+    return () => {
+      active = false;
+    };
+
+  }, [quizId, isPreview]);
+
+
+  // Loading state
+
+  if (loading) {
+
     return (
+
+      <div className="flex items-center
+      justify-center gap-3 py-24 text-muted">
+
+        <LoaderCircle
+          size={30}
+          className="animate-spin text-primary"
+        />
+
+        Loading quiz...
+
+      </div>
+
+    );
+
+  }
+
+
+  // Error state
+
+  if (error || !quiz) {
+
+    return (
+
       <div className="space-y-5">
-        <h1 className="text-2xl font-heading">
-          Quiz not found
-        </h1>
+
+        <div className="flex items-center
+        gap-3 text-red-400">
+
+          <AlertCircle size={26} />
+
+          <h1 className="text-2xl font-heading">
+
+            {error || "Quiz not found"}
+
+          </h1>
+
+        </div>
 
         <Link
           to={`${basePath}/quizzes`}
-          className="text-primary"
+          className="inline-flex items-center
+          gap-2 text-primary"
         >
+
+          <ArrowLeft size={18} />
+
           Back to My Quizzes
+
         </Link>
+
       </div>
+
     );
+
   }
 
+
   return (
+
     <QuizSession
       key={quiz.id}
       quiz={quiz}
       basePath={basePath}
     />
+
   );
+
 }
 
+
 function QuizSession({ quiz, basePath }) {
+
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [result, setResult] = useState(null);
 
   const totalQuestions = quiz.questions.length;
 
@@ -74,38 +214,81 @@ function QuizSession({ quiz, basePath }) {
   const progress =
     (answeredCount / totalQuestions) * 100;
 
+  const handleRetry = () => {
+  setCurrentIndex(0);
+  setAnswers({});
+  setResult(null);
+  setSubmitError("");
+  setSubmitting(false);
+};
+
+
   function selectAnswer(optionIndex) {
+
     setAnswers((previous) => ({
       ...previous,
       [currentQuestion.id]: optionIndex,
     }));
+
   }
 
-  function handleSubmit() {
-    if (answeredCount !== totalQuestions) return;
 
-    setSubmitted(true);
+async function handleSubmit() {
+
+  if (
+    submitting ||
+    result ||
+    answeredCount !== totalQuestions
+  ) {
+    return;
   }
 
-  function handleRetry() {
-    setAnswers({});
-    setCurrentIndex(0);
-    setSubmitted(false);
-  }
+  try {
 
-  if (submitted) {
-    return (
-      <QuizResult
-        quiz={quiz}
-        answers={answers}
-        onRetry={handleRetry}
-        basePath={basePath}
-      />
+    setSubmitting(true);
+    setSubmitError("");
+
+    const response = await submitQuiz(
+      quiz.id,
+      answers
     );
+
+    setResult(response);
+
+  } catch (err) {
+
+    const detail = err.response?.data?.detail;
+
+    setSubmitError(
+      typeof detail === "string"
+        ? detail
+        : "Unable to submit quiz. Please try again."
+    );
+
+  } finally {
+
+    setSubmitting(false);
+
   }
+}
+
+
+if (result) {
+  return (
+    <QuizResult
+      result={result}
+      onRetry={handleRetry}
+      basePath={basePath}
+    />
+  );
+}
+
 
   return (
+
     <section className="max-w-4xl mx-auto space-y-8">
+
+      {/* Back button */}
 
       <Link
         to={`${basePath}/quizzes`}
@@ -119,21 +302,54 @@ function QuizSession({ quiz, basePath }) {
 
       </Link>
 
+
+      {/* Quiz heading */}
+
       <div className="flex items-center gap-3">
 
         <BrainCircuit
           size={30}
-          className="text-primary"
+          className="text-primary shrink-0"
         />
 
         <h1 className="text-2xl md:text-3xl
-        font-heading font-bold">
+        font-heading font-bold break-words">
 
           {quiz.title}
 
         </h1>
 
       </div>
+
+
+      {/* Quiz information */}
+
+      <div className="flex flex-wrap gap-3
+      text-sm text-muted">
+
+        <span className="rounded-lg border
+        border-border bg-surface px-3 py-2">
+
+          {quiz.difficulty}
+
+        </span>
+
+        <span className="rounded-lg border
+        border-border bg-surface px-3 py-2">
+
+          {totalQuestions} Questions
+
+        </span>
+
+        <span className="rounded-lg border
+        border-border bg-surface px-3 py-2">
+
+          {quiz.language || "English"}
+
+        </span>
+
+      </div>
+
 
       {/* Progress */}
 
@@ -177,6 +393,7 @@ function QuizSession({ quiz, basePath }) {
 
       </div>
 
+
       {/* Question Card */}
 
       <motion.article
@@ -205,6 +422,7 @@ function QuizSession({ quiz, basePath }) {
         <div className="space-y-4">
 
           {currentQuestion.options.map((option, index) => {
+
             const selected =
               answers[currentQuestion.id] === index;
 
@@ -239,7 +457,9 @@ function QuizSession({ quiz, basePath }) {
                 </span>
 
                 <span className="flex-1">
+
                   {option}
+
                 </span>
 
                 {selected && (
@@ -254,11 +474,13 @@ function QuizSession({ quiz, basePath }) {
               </button>
 
             );
+
           })}
 
         </div>
 
       </motion.article>
+
 
       {/* Question Navigation */}
 
@@ -292,6 +514,7 @@ function QuizSession({ quiz, basePath }) {
         ))}
 
       </div>
+
 
       {/* Controls */}
 
@@ -335,30 +558,44 @@ function QuizSession({ quiz, basePath }) {
 
         ) : (
 
-          <button
-            type="button"
-            disabled={answeredCount !== totalQuestions}
-            onClick={handleSubmit}
-            className="rounded-xl bg-primary
-            text-background px-6 py-3
-            font-semibold disabled:opacity-40"
-          >
+          
+<button
+  type="button"
+  disabled={
+    submitting ||
+    answeredCount !== totalQuestions
+  }
+  onClick={handleSubmit}
+  className="rounded-xl bg-primary
+  text-background px-6 py-3
+  font-semibold disabled:opacity-40
+  disabled:cursor-not-allowed"
+>
+  {submitting ? "Submitting..." : "Submit Quiz"}
+</button>
 
-            Submit Quiz
-
-          </button>
 
         )}
 
+      
       </div>
 
+      
       {currentIndex === totalQuestions - 1 &&
         answeredCount !== totalQuestions && (
-
           <p className="text-sm text-muted text-right">
             Answer all questions before submitting.
           </p>
+        )}
 
+      {submitError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/30
+          bg-red-500/10 p-4 text-red-400"
+        >
+          {submitError}
+        </div>
       )}
 
     </section>

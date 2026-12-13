@@ -1,19 +1,20 @@
 
-import { useState } from "react";
-
-import {
-  useLocation,
-  Link,
-} from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, Link } from "react-router-dom";
 
 import {
   Target,
   BrainCircuit,
   TrendingUp,
   ListChecks,
+  Trophy,
   Lightbulb,
   ArrowRight,
   CheckCircle2,
+  XCircle,
+  LoaderCircle,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import {
@@ -26,90 +27,118 @@ import {
   Tooltip,
 } from "recharts";
 
-import TopicPerformance from
-  "../../components/dashboard/TopicPerformance";
-
-import WeakTopicCard from
-  "../../components/dashboard/WeakTopicCard";
-
-import {
-  performanceData,
-  performanceHistory,
-} from "../../data/performanceData";
-
-import {
-  analyzeTopics,
-  getWeakTopics,
-  getOverallStats,
-} from "../../utils/learningAnalytics";
+import { getAnalytics } from "../../services/quizService";
+import DifficultyPerformance from "../../components/dashboard/DifficultyPerformance";
+import SubjectPerformance from "../../components/dashboard/SubjectPerformance";
 
 export default function Analytics() {
-  const [subject, setSubject] = useState("all");
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const { pathname } = useLocation();
 
-  const basePath = pathname.startsWith(
+  const isPreview = pathname.startsWith(
     "/dashboard-preview"
-  )
-    ? "/dashboard-preview"
-    : "/dashboard";
-
-  const subjects = [
-    ...new Set(
-      performanceData.map((topic) => topic.subject)
-    ),
-  ];
-
-  const filteredData = performanceData.filter(
-    (topic) =>
-      subject === "all" ||
-      topic.subject === subject
   );
 
-  const topics = analyzeTopics(filteredData);
+  useEffect(() => {
+    let active = true;
 
-  const weakTopics = getWeakTopics(filteredData);
+    if (isPreview) {
+      setAnalytics(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
 
-  const stats = getOverallStats(filteredData);
+    async function loadAnalytics() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getAnalytics();
+
+        if (!response.success || !response.analytics) {
+          throw new Error("Invalid analytics response");
+        }
+
+        if (active) {
+          setAnalytics(response.analytics);
+        }
+      } catch (err) {
+        if (active) {
+          setAnalytics(null);
+
+          const detail = err.response?.data?.detail;
+
+          setError(
+            typeof detail === "string"
+              ? detail
+              : "Unable to load performance analytics."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadAnalytics();
+
+    return () => {
+      active = false;
+    };
+  }, [isPreview, refreshKey]);
 
   const statCards = [
     {
-      title: "Overall Accuracy",
-      value: stats.accuracy === null
-        ? "—"
-        : `${stats.accuracy}%`,
-      icon: Target,
+      title: "Total Attempts",
+      value: analytics?.total_attempts ?? 0,
+      icon: BrainCircuit,
     },
     {
-      title: "Questions Attempted",
-      value: stats.attempted,
-      icon: ListChecks,
-    },
-    {
-      title: "Strong Topics",
-      value: stats.strongTopics,
+      title: "Average Score",
+      value: `${analytics?.average_score ?? 0}%`,
       icon: TrendingUp,
     },
     {
-      title: "Weak Topics",
-      value: stats.weakTopics,
-      icon: BrainCircuit,
+      title: "Best Score",
+      value: `${analytics?.best_score ?? 0}%`,
+      icon: Trophy,
+    },
+    {
+      title: "Overall Accuracy",
+      value: `${analytics?.overall_accuracy ?? 0}%`,
+      icon: Target,
     },
   ];
+
+  const chartData = (
+    analytics?.performance_trend || []
+  ).map((attempt, index) => ({
+    name: `A${index + 1}`,
+    score: Number(attempt.score),
+    date: new Date(
+      attempt.completed_at
+    ).toLocaleString("en-IN"),
+  }));
 
   return (
     <section className="space-y-8">
 
       {/* Page Header */}
 
-      <div className="flex flex-wrap
-      items-center justify-between gap-5">
+      <div className="flex flex-wrap items-center
+      justify-between gap-5">
 
         <div>
 
-          <div className="flex items-center
-          gap-2 text-primary text-xs
-          font-semibold tracking-widest">
+          <div className="flex items-center gap-2
+          text-primary text-xs font-semibold
+          tracking-widest">
 
             <BrainCircuit size={18} />
 
@@ -126,327 +155,498 @@ export default function Analytics() {
 
           <p className="mt-3 text-muted">
 
-            Understand your strengths and
-            improve your weak topics.
+            Track your quiz performance and
+            monitor your learning progress.
 
-          </p>
-
-          <p className="mt-2 text-xs text-muted">
-            Demo performance data
           </p>
 
         </div>
 
-        <select
-          aria-label="Filter analytics by subject"
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          className="rounded-xl border border-border
-          bg-surface px-5 py-3 text-sm outline-none
-          focus:border-primary"
-        >
+        {!isPreview && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() =>
+              setRefreshKey((previous) => previous + 1)
+            }
+            className="flex items-center gap-2
+            rounded-xl border border-border
+            bg-surface px-5 py-3 text-sm
+            hover:border-primary/50
+            disabled:opacity-50"
+          >
 
-          <option value="all">
-            All Subjects
-          </option>
+            <RefreshCw
+              size={18}
+              className={loading ? "animate-spin" : ""}
+            />
 
-          {subjects.map((item) => (
+            Refresh
 
-            <option key={item} value={item}>
-              {item}
-            </option>
-
-          ))}
-
-        </select>
+          </button>
+        )}
 
       </div>
 
-      {/* Statistics Cards */}
+      {/* Preview State */}
 
-      <div className="grid grid-cols-1
-      sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      {isPreview ? (
 
-        {statCards.map((item) => {
-          const Icon = item.icon;
+        <div className="rounded-2xl border
+        border-border bg-surface p-10 text-center">
 
-          return (
+          <BrainCircuit
+            size={42}
+            className="mx-auto text-primary"
+          />
 
-            <article
-              key={item.title}
-              className="rounded-2xl border
-              border-border bg-surface p-6"
-            >
+          <h2 className="mt-4 text-xl font-heading">
+            Sign in to view your analytics
+          </h2>
 
-              <div className="w-12 h-12
-              rounded-xl bg-primary/10
-              text-primary flex items-center
-              justify-center">
+        </div>
 
-                <Icon size={25} />
+      ) : loading ? (
 
-              </div>
+        /* Loading State */
 
-              <p className="mt-5 text-sm text-muted">
-                {item.title}
+        <div className="flex items-center
+        justify-center gap-3 py-20 text-muted">
+
+          <LoaderCircle
+            size={30}
+            className="animate-spin text-primary"
+          />
+
+          Loading performance analytics...
+
+        </div>
+
+      ) : error ? (
+
+        /* Error State */
+
+        <div className="rounded-2xl border
+        border-red-500/20 bg-red-500/10 p-6">
+
+          <div className="flex items-center
+          gap-3 text-red-400">
+
+            <AlertCircle size={22} />
+
+            {error}
+
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setRefreshKey((previous) => previous + 1)
+            }
+            className="mt-4 text-primary"
+          >
+            Try Again
+          </button>
+
+        </div>
+
+      ) : !analytics || analytics.total_attempts === 0 ? (
+
+        /* Empty State */
+
+        <div className="rounded-2xl border
+        border-border bg-surface p-12 text-center">
+
+          <BrainCircuit
+            size={48}
+            className="mx-auto text-primary"
+          />
+
+          <h2 className="mt-5 text-xl
+          font-heading font-bold">
+
+            No performance data yet
+
+          </h2>
+
+          <p className="mt-3 text-muted">
+
+            Complete your first quiz to start
+            tracking your progress.
+
+          </p>
+
+          <Link
+            to="/dashboard/quizzes"
+            className="mt-6 inline-flex items-center
+            gap-2 rounded-xl bg-primary px-6
+            py-3 font-semibold text-black"
+          >
+
+            Start Practising
+
+            <ArrowRight size={18} />
+
+          </Link>
+
+        </div>
+
+      ) : (
+
+        <>
+
+          {/* Statistics Cards */}
+
+          <div className="grid grid-cols-1
+          sm:grid-cols-2 xl:grid-cols-4 gap-5">
+
+            {statCards.map((item) => {
+              const Icon = item.icon;
+
+              return (
+
+                <article
+                  key={item.title}
+                  className="rounded-2xl border
+                  border-border bg-surface p-6"
+                >
+
+                  <div className="w-12 h-12
+                  rounded-xl bg-primary/10
+                  text-primary flex items-center
+                  justify-center">
+
+                    <Icon size={25} />
+
+                  </div>
+
+                  <p className="mt-5 text-sm text-muted">
+
+                    {item.title}
+
+                  </p>
+
+                  <h2 className="mt-2 text-3xl
+                  font-heading font-bold">
+
+                    {item.value}
+
+                  </h2>
+
+                </article>
+
+              );
+            })}
+
+          </div>
+
+          {/* Answer Statistics */}
+
+          <div className="grid grid-cols-1
+          md:grid-cols-3 gap-5">
+
+            <article className="rounded-2xl border
+            border-border bg-surface p-6">
+
+              <ListChecks
+                size={26}
+                className="text-primary"
+              />
+
+              <p className="mt-4 text-sm text-muted">
+                Questions Attempted
+              </p>
+
+              <h2 className="mt-2 text-3xl font-bold">
+                {analytics.total_questions}
+              </h2>
+
+            </article>
+
+            <article className="rounded-2xl border
+            border-border bg-surface p-6">
+
+              <CheckCircle2
+                size={26}
+                className="text-green-400"
+              />
+
+              <p className="mt-4 text-sm text-muted">
+                Correct Answers
               </p>
 
               <h2 className="mt-2 text-3xl
-              font-heading font-bold">
+              font-bold text-green-400">
 
-                {item.value}
+                {analytics.correct_answers}
 
               </h2>
 
             </article>
 
-          );
-        })}
+            <article className="rounded-2xl border
+            border-border bg-surface p-6">
 
-      </div>
-
-      {/* Performance Trend */}
-
-      <section className="rounded-2xl border
-      border-border bg-surface p-6">
-
-        <h2 className="text-xl
-        font-heading font-bold">
-
-          Learning Progress
-
-        </h2>
-
-        <p className="mt-2 text-sm text-muted">
-          Sample weekly accuracy across all subjects.
-        </p>
-
-        <div className="mt-8 h-72 w-full">
-
-          <ResponsiveContainer width="100%" height="100%">
-
-            <AreaChart data={performanceHistory}>
-
-              <defs>
-                <linearGradient
-                  id="accuracyGradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-
-                  <stop
-                    offset="5%"
-                    stopColor="#BEF264"
-                    stopOpacity={0.35}
-                  />
-
-                  <stop
-                    offset="95%"
-                    stopColor="#BEF264"
-                    stopOpacity={0}
-                  />
-
-                </linearGradient>
-              </defs>
-
-              <CartesianGrid
-                stroke="#27272A"
-                strokeDasharray="4 4"
-                vertical={false}
+              <XCircle
+                size={26}
+                className="text-red-400"
               />
 
-              <XAxis
-                dataKey="day"
-                stroke="#A1A1AA"
-                tickLine={false}
-                axisLine={false}
-              />
+              <p className="mt-4 text-sm text-muted">
+                Incorrect Answers
+              </p>
 
-              <YAxis
-                domain={[0, 100]}
-                stroke="#A1A1AA"
-                tickFormatter={(value) => `${value}%`}
-                tickLine={false}
-                axisLine={false}
-              />
+              <h2 className="mt-2 text-3xl
+              font-bold text-red-400">
 
-              <Tooltip
-                formatter={(value) => [
-                  `${value}%`,
-                  "Accuracy",
-                ]}
-                contentStyle={{
-                  backgroundColor: "#18181B",
-                  border: "1px solid #27272A",
-                  borderRadius: "12px",
-                  color: "#FAFAFA",
-                }}
-              />
+                {analytics.incorrect_answers}
 
-              <Area
-                type="monotone"
-                dataKey="accuracy"
-                stroke="#BEF264"
-                strokeWidth={3}
-                fill="url(#accuracyGradient)"
-                isAnimationActive={false}
-              />
+              </h2>
 
-            </AreaChart>
-
-          </ResponsiveContainer>
-
-        </div>
-
-      </section>
-
-      {/* Topic Performance */}
-
-      <TopicPerformance topics={topics} />
-
-      {/* Weak Topics */}
-
-      <section className="space-y-5">
-
-        <div>
-
-          <h2 className="text-2xl
-          font-heading font-bold">
-
-            Topics Needing Attention
-
-          </h2>
-
-          <p className="mt-2 text-sm text-muted">
-
-            Focus on topics where additional
-            practice may help.
-
-          </p>
-
-        </div>
-
-        {weakTopics.length > 0 ? (
-
-          <div className="grid grid-cols-1
-          md:grid-cols-2 xl:grid-cols-3 gap-5">
-
-            {weakTopics.map((topic) => (
-
-              <WeakTopicCard
-                key={topic.id}
-                topic={topic}
-                basePath={basePath}
-              />
-
-            ))}
+            </article>
 
           </div>
 
-        ) : (
+          {/* Performance Trend */}
 
-          <div className="rounded-2xl border
-          border-border bg-surface p-8 text-center">
+          <section className="rounded-2xl border
+          border-border bg-surface p-6">
 
-            <CheckCircle2
-              size={42}
-              className="mx-auto text-primary"
-            />
+            <h2 className="text-xl
+            font-heading font-bold">
 
-            <h3 className="mt-4 font-heading
-            text-xl font-semibold">
+              Learning Progress
 
-              No weak topics identified
-
-            </h3>
+            </h2>
 
             <p className="mt-2 text-sm text-muted">
 
-              Based on the available performance data.
+              Scores from your latest 30 quiz attempts.
 
             </p>
 
-          </div>
+            <div className="mt-8 h-72 w-full min-w-0">
 
-        )}
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+              >
 
-      </section>
+                <AreaChart data={chartData}>
 
-      {/* Learning Recommendations */}
+                  <defs>
 
-      <section className="rounded-2xl border
-      border-primary/20 bg-primary/5 p-6 md:p-8">
+                    <linearGradient
+                      id="scoreGradient"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
 
-        <div className="flex items-center gap-3">
+                      <stop
+                        offset="5%"
+                        stopColor="#BEF264"
+                        stopOpacity={0.35}
+                      />
 
-          <Lightbulb
-            size={28}
-            className="text-primary"
+                      <stop
+                        offset="95%"
+                        stopColor="#BEF264"
+                        stopOpacity={0}
+                      />
+
+                    </linearGradient>
+
+                  </defs>
+
+                  <CartesianGrid
+                    stroke="#27272A"
+                    strokeDasharray="4 4"
+                    vertical={false}
+                  />
+
+                  <XAxis
+                    dataKey="name"
+                    stroke="#A1A1AA"
+                    tickLine={false}
+                    axisLine={false}
+                  />
+
+                  <YAxis
+                    domain={[0, 100]}
+                    stroke="#A1A1AA"
+                    tickFormatter={(value) => `${value}%`}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+
+                  <Tooltip
+                    formatter={(value) => [
+                      `${value}%`,
+                      "Score",
+                    ]}
+                    labelFormatter={(label, payload) =>
+                      payload?.[0]?.payload?.date || label
+                    }
+                    contentStyle={{
+                      backgroundColor: "#18181B",
+                      border: "1px solid #27272A",
+                      borderRadius: "12px",
+                      color: "#FAFAFA",
+                    }}
+                  />
+
+                  <Area
+                    type="linear"
+                    dataKey="score"
+                    stroke="#BEF264"
+                    strokeWidth={3}
+                    fill="url(#scoreGradient)"
+                    dot={{ r: 4, fill: "#BEF264" }}
+                    activeDot={{ r: 6 }}
+                    isAnimationActive={false}
+                  />
+
+                </AreaChart>
+
+              </ResponsiveContainer>
+
+            </div>
+
+          </section>
+
+          {/* Difficulty-wise Performance */}
+
+          <DifficultyPerformance
+          performance={analytics.difficulty_performance ?? []}
+          />
+        
+          <SubjectPerformance
+            performance={analytics.subject_performance ?? []}
           />
 
-          <h2 className="text-xl
-          font-heading font-bold">
+          {/* Answer Accuracy */}
 
-            Learning Recommendations
+          <section className="rounded-2xl border
+          border-border bg-surface p-6">
 
-          </h2>
+            <h2 className="text-xl
+            font-heading font-bold">
 
-        </div>
+              Answer Accuracy
 
-        <div className="mt-5 space-y-3
-        text-sm text-muted leading-relaxed">
+            </h2>
 
-          {weakTopics.length > 0 ? (
+            <div className="mt-6 flex
+            items-center justify-between">
 
-            <>
-              <p>
-                Prioritize {weakTopics[0].topic},
-                where your current sample accuracy
-                is {weakTopics[0].accuracy}%.
-              </p>
+              <span className="text-muted">
+                Overall Accuracy
+              </span>
 
-              <p>
-                Review the concepts, complete your
-                scheduled flashcards and attempt
-                another practice quiz.
-              </p>
-            </>
+              <span className="font-bold text-primary">
 
-          ) : (
+                {analytics.overall_accuracy}%
 
-            <p>
-              Continue practising regularly and
-              collect more performance data.
+              </span>
+
+            </div>
+
+            <div className="mt-3 h-3
+            rounded-full bg-zinc-800 overflow-hidden">
+
+              <div
+                className="h-full rounded-full
+                bg-primary transition-all duration-500"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.max(0, analytics.overall_accuracy)
+                  )}%`,
+                }}
+              />
+
+            </div>
+
+          </section>
+
+          {/* Topic Analysis Placeholder */}
+
+          <section className="rounded-2xl border
+          border-border bg-surface p-6">
+
+            <h2 className="text-xl
+            font-heading font-bold">
+
+              Topic Performance
+
+            </h2>
+
+            <p className="mt-3 text-sm text-muted">
+
+              Detailed subject and topic-wise
+              analytics are not connected yet.
+
             </p>
 
-          )}
+          </section>
 
-        </div>
+          {/* Learning Recommendations */}
 
-        <Link
-          to={`${basePath}/revision`}
-          className="mt-6 inline-flex items-center
-          gap-2 rounded-xl bg-primary
-          text-background px-6 py-3 font-semibold"
-        >
+          <section className="rounded-2xl border
+          border-primary/20 bg-primary/5 p-6 md:p-8">
 
-          Start Revision
+            <div className="flex items-center gap-3">
 
-          <ArrowRight size={18} />
+              <Lightbulb
+                size={28}
+                className="text-primary"
+              />
 
-        </Link>
+              <h2 className="text-xl
+              font-heading font-bold">
 
-      </section>
+                Learning Recommendations
 
-      <p className="text-xs text-muted text-center">
+              </h2>
 
-        Analytics are based on sample data.
-        Live quiz history and AI recommendations
-        are not connected yet.
+            </div>
 
-      </p>
+            <p className="mt-5 text-sm
+            text-muted leading-relaxed">
+
+              Review incorrect answers and their
+              explanations. Practise regularly to
+              improve your understanding.
+
+            </p>
+
+            <Link
+              to="/dashboard/quizzes"
+              className="mt-6 inline-flex items-center
+              gap-2 rounded-xl bg-primary
+              text-black px-6 py-3 font-semibold"
+            >
+
+              Practise More
+
+              <ArrowRight size={18} />
+
+            </Link>
+
+          </section>
+
+          <p className="text-xs text-muted text-center">
+
+            Statistics are calculated from your
+            saved quiz attempts.
+
+          </p>
+
+        </>
+
+      )}
 
     </section>
   );

@@ -13,6 +13,7 @@ import {
   List,
   Files,
   X,
+  Sparkles,
 } from "lucide-react";
 
 import { AnimatePresence } from "motion/react";
@@ -27,6 +28,8 @@ import {
   processNote,
 } from "../../services/notesService";
 
+
+import { generateQuiz } from "../../services/quizService";
 
 import { subjects } from "../../data/subjects";
 
@@ -43,6 +46,11 @@ export default function MyNotes() {
   const [processingNote, setProcessingNote] = useState(null);
   const [deletingNote, setDeletingNote] = useState(null);
   const detailsRef = useRef(null);
+  const [questionCount, setQuestionCount] = useState(1);
+  const [difficulty, setDifficulty] = useState("medium");
+  const [generatingQuiz, setGeneratingQuiz] = useState(null);
+  const [quizFeedback, setQuizFeedback] = useState(null);
+  const generationLock = useRef(false);
 
   useEffect(() => {
   if (selectedNote && detailsRef.current) {
@@ -231,6 +239,40 @@ async function handleProcessNote(note) {
 }
 
   
+
+async function handleGenerateQuiz(note) {
+  if (generationLock.current || note.status !== "processed") return;
+  generationLock.current = true;
+  setGeneratingQuiz(note.id);
+  setQuizFeedback(null);
+
+  try {
+    const result = await generateQuiz({
+      noteId: note.id,
+      title: `${note.title} Quiz`.slice(0, 150),
+      questionCount,
+      difficulty,
+    });
+    if (!result.success) throw new Error("Quiz generation failed");
+    setQuizFeedback({
+      noteId: note.id,
+      success: true,
+      message: `${result.total_questions} question(s) saved.${result.generation_mode === "mock" ? " Mock test quiz only." : ""}`,
+    });
+  } catch (error) {
+    const detail = error.response?.data?.detail;
+    setQuizFeedback({
+      noteId: note.id,
+      success: false,
+      message: typeof detail === "string" ? detail :
+        error.code === "ECONNABORTED" ? "Request timed out. Check saved quizzes before retrying." :
+        "Unable to generate quiz. Please try again.",
+    });
+  } finally {
+    generationLock.current = false;
+    setGeneratingQuiz(null);
+  }
+}
 
 async function handleViewPdf(note) {
   if (openingPdf) return;
@@ -565,7 +607,7 @@ if (error) {
             <button
               type="button"
               onClick={() => handleProcessNote(selectedNote)}
-              disabled={processingNote !== null}
+              disabled={processingNote !== null || selectedNote.status !== "pending" || generatingQuiz !== null}
               className="flex w-full items-center justify-center
               gap-2 rounded-xl border border-primary
               px-5 py-3 font-semibold text-primary
@@ -581,7 +623,7 @@ if (error) {
                 Processing PDF...
               </>
             ) : (
-              "Process PDF"
+              selectedNote.status === "processed" ? "PDF Processed" : "Process PDF"
               )}
             </button>
 
@@ -628,11 +670,52 @@ if (error) {
 
           </div>
 
-          <p className="text-xs text-muted">
-
-            Quiz generation is not available yet.
-
-          </p>
+          <div className="rounded-xl border border-border bg-background p-5 space-y-4">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Sparkles size={20} className="text-primary" /> Generate Quiz
+            </h3>
+            <p className="text-xs text-muted">
+              Development mode: the backend currently uses a fixed mock question.
+            </p>
+            {selectedNote.status === "processed" ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-sm space-y-2">
+                    <span>Question count</span>
+                    <select value={questionCount} disabled={generatingQuiz !== null}
+                      onChange={(e) => setQuestionCount(Number(e.target.value))}
+                      className="block w-full rounded-xl border border-border bg-surface p-3">
+                      {[1, 5, 10, 15, 20].map((count) => (
+                        <option key={count} value={count}>{count}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm space-y-2">
+                    <span>Difficulty</span>
+                    <select value={difficulty} disabled={generatingQuiz !== null}
+                      onChange={(e) => setDifficulty(e.target.value)}
+                      className="block w-full rounded-xl border border-border bg-surface p-3">
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="button" onClick={() => handleGenerateQuiz(selectedNote)}
+                  disabled={generatingQuiz !== null || processingNote !== null || deletingNote !== null}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-background disabled:opacity-50">
+                  {generatingQuiz === selectedNote.id ? (
+                    <><LoaderCircle size={20} className="animate-spin" /> Generating...</>
+                  ) : "Generate Quiz"}
+                </button>
+              </>
+            ) : <p className="text-sm text-muted">Process this PDF before generating a quiz.</p>}
+            {quizFeedback?.noteId === selectedNote.id && (
+              <p role="status" className={`text-sm ${quizFeedback.success ? "text-primary" : "text-red-400"}`}>
+                {quizFeedback.message}
+              </p>
+            )}
+          </div>
 
           <button
             type="button"

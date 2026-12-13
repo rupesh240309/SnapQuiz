@@ -1,22 +1,23 @@
 
-import { Sparkles } from "lucide-react";
+import { Sparkles, LoaderCircle, AlertCircle } from "lucide-react";
 import { useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
 
 import StatCard from "../../components/dashboard/StatCard";
-
 import WelcomeBanner from "../../components/dashboard/WelcomeBanner";
-
 import LearningProgress from "../../components/dashboard/LearningProgress";
 import SubjectPerformance from "../../components/dashboard/SubjectPerformance";
-import { useAuth } from "../../context/AuthContext";
-import {
-  dashboardStats,
-} from "../../data/dashboardStats";
 
-import { useEffect } from "react";
-import { verifyBackendAuth } from "../../services/authService";
+import { useAuth } from "../../context/AuthContext";
+import { dashboardStats } from "../../data/dashboardStats";
+import { getAnalytics } from "../../services/quizService";
+
 export default function Overview() {
+
   const { pathname } = useLocation();
+  const { user } = useAuth();
+
+  // Preview mode
 
   const preview = pathname.startsWith(
     "/dashboard-preview"
@@ -26,38 +27,107 @@ export default function Overview() {
     ? "/dashboard-preview"
     : "/dashboard";
 
-  const { user } = useAuth();
+  // Analytics states
+
+  const [analytics, setAnalytics] = useState(null);
+
+  const [analyticsLoading, setAnalyticsLoading] =
+    useState(true);
+
+  const [analyticsError, setAnalyticsError] =
+    useState("");
+
+  // Fetch analytics from backend
+
   useEffect(() => {
-  if (!user) return;
 
-  async function testBackendAuth() {
-    try {
-      const result = await verifyBackendAuth();
+    let active = true;
 
-      console.log(
-        "Backend Authentication:",
-        result.authenticated
-      );
-    } catch (error) {
-      console.error(
-        "Backend Authentication Failed:",
-        error.response?.data?.detail || error.message
-      );
+    if (preview || !user) {
+
+      setAnalytics(null);
+      setAnalyticsLoading(false);
+      setAnalyticsError("");
+
+      return;
     }
-  }
 
-  testBackendAuth();
-}, [user]);
+    async function loadAnalytics() {
+
+      setAnalyticsLoading(true);
+      setAnalyticsError("");
+      setAnalytics(null);
+
+      try {
+
+        const response = await getAnalytics();
+
+        if (!response.success || !response.analytics) {
+
+          throw new Error(
+            "Invalid analytics response"
+          );
+
+        }
+
+        if (active) {
+
+          setAnalytics(response.analytics);
+
+        }
+
+      } catch (error) {
+
+        if (active) {
+
+          setAnalyticsError(
+            "Unable to load learning analytics."
+          );
+
+        }
+
+        console.error(
+          "Analytics request failed:",
+          error.message
+        );
+
+      } finally {
+
+        if (active) {
+
+          setAnalyticsLoading(false);
+
+        }
+
+      }
+
+    }
+
+    loadAnalytics();
+
+    return () => {
+
+      active = false;
+
+    };
+
+  }, [user, preview]);
+
+  // Get user's first name
 
   const firstName =
-    user?.user_metadata?.full_name?.trim().split(/\s+/)[0] ||
+    user?.user_metadata?.full_name
+      ?.trim()
+      .split(/\s+/)[0] ||
     user?.email?.split("@")[0] ||
     "Student";
 
   return (
+
     <section className="space-y-8">
 
       {/* Welcome Section */}
+
       <div>
 
         <div className="flex items-center
@@ -85,12 +155,16 @@ export default function Overview() {
         </p>
 
         <p className="mt-2 text-xs text-muted">
-          Sample statistics — demo data
+
+          Statistics cards currently display
+          sample data.
+
         </p>
 
       </div>
 
       {/* Statistics Cards */}
+
       <div className="grid grid-cols-1
       sm:grid-cols-2 xl:grid-cols-4 gap-5">
 
@@ -107,18 +181,98 @@ export default function Overview() {
       </div>
 
       {/* Upload Banner */}
+
       <WelcomeBanner basePath={basePath} />
+
       {/* Learning Analytics */}
 
-<div className="grid grid-cols-1
-xl:grid-cols-[1.5fr_1fr] gap-6">
+      <div className="grid grid-cols-1
+      xl:grid-cols-[1.5fr_1fr] gap-6">
 
-  <LearningProgress />
+        {/* Learning Progress */}
 
-  <SubjectPerformance />
+        <LearningProgress />
 
-</div>
+        {/* Subject Performance */}
+
+        {preview ? (
+
+          <div className="rounded-2xl border
+          border-border bg-surface p-6">
+
+            <h2 className="text-xl
+            font-heading font-bold">
+
+              Subject Performance
+
+            </h2>
+
+            <p className="mt-3 text-sm text-muted">
+
+              Sign in and complete quizzes to
+              view your subject performance.
+
+            </p>
+
+          </div>
+
+        ) : analyticsLoading ? (
+
+          <div className="rounded-2xl border
+          border-border bg-surface p-6">
+
+            <div className="flex items-center
+            justify-center gap-3 py-12">
+
+              <LoaderCircle
+                size={24}
+                className="animate-spin text-primary"
+              />
+
+              <p className="text-sm text-muted">
+
+                Loading subject performance...
+
+              </p>
+
+            </div>
+
+          </div>
+
+        ) : analyticsError ? (
+
+          <div className="rounded-2xl border
+          border-border bg-surface p-6">
+
+            <div className="flex items-center
+            gap-3 text-red-400">
+
+              <AlertCircle size={22} />
+
+              <p className="text-sm">
+
+                {analyticsError}
+
+              </p>
+
+            </div>
+
+          </div>
+
+        ) : (
+
+          <SubjectPerformance
+            performance={
+              analytics?.subject_performance ?? []
+            }
+          />
+
+        )}
+
+      </div>
 
     </section>
+
   );
+
 }

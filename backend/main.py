@@ -1,14 +1,16 @@
-from fastapi import FastAPI
+
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import settings
 from database import check_database_connection
-
-from fastapi import Depends
 from security import get_current_user
 
 from routes.notes import router as notes_router
+from routes.quizzes import router as quizzes_router
+
+
 app = FastAPI(
     title="SnapQuiz API",
     description="AI-powered Notes to Quiz platform",
@@ -42,6 +44,7 @@ def health():
 
 @app.get("/api/health/database")
 def database_health():
+
     connected = check_database_connection()
 
     return JSONResponse(
@@ -53,8 +56,10 @@ def database_health():
         },
     )
 
+
 @app.get("/api/auth/me")
 async def get_me(user: dict = Depends(get_current_user)):
+
     return {
         "authenticated": True,
         "user": {
@@ -66,4 +71,8 @@ async def get_me(user: dict = Depends(get_current_user)):
         },
     }
 
+
+# Register API routers
+
 app.include_router(notes_router)
+app.include_router(quizzes_router)

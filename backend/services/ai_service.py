@@ -1,5 +1,13 @@
 
-from schemas.quiz import GeneratedQuestion
+from typing import Protocol
+
+from schemas.quiz import GeneratedQuestion, GeneratedQuiz
+
+
+class AIProvider(Protocol):
+
+    def __call__(self, prompt: str) -> str:
+        ...
 
 
 def generate_test_question() -> GeneratedQuestion:
@@ -19,3 +27,34 @@ def generate_test_question() -> GeneratedQuestion:
     }
 
     return GeneratedQuestion.model_validate(question_data)
+
+
+def mock_ai_provider(prompt: str) -> str:
+
+    if not prompt.strip():
+        raise ValueError("AI prompt cannot be empty")
+
+    quiz = GeneratedQuiz(
+        questions=[generate_test_question()]
+    )
+
+    return quiz.model_dump_json()
+
+
+def execute_ai_request(
+    prompt: str,
+    provider: AIProvider,
+) -> str:
+
+    if not prompt.strip():
+        raise ValueError("AI prompt cannot be empty")
+
+    response = provider(prompt)
+
+    if not isinstance(response, str):
+        raise ValueError("Invalid AI response type")
+
+    if not response.strip():
+        raise ValueError("AI returned an empty response")
+
+    return response
